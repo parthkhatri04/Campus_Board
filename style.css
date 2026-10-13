@@ -1,0 +1,287 @@
+/* =====================================================================
+   HOW TO CHANGE COLOURS IN THIS FILE  (read this first)
+   =====================================================================
+   1. EASIEST WAY: change the colour codes inside ":root{ ... }" just below.
+      Every box on the site uses those names, so one change updates
+      everything that uses it.
+   2. TO CHANGE ONE KIND OF BOX ONLY: search this file (Ctrl+F) for the
+      box's class name, e.g. ".card", ".tile", ".sechead", ".note",
+      and edit its "background:" line. Look for the comments that say
+      "CHANGE BACKGROUND HERE".
+   3. Colours are written as hex codes like #FFD447. To pick a new one,
+      search "color picker" on Google, or click the small colour square
+      that VS Code shows next to a hex code.
+   4. The site has DARK MODE. Dark colours are in the block that starts
+      with "@media (prefers-color-scheme: dark)". Change both the light
+      and the dark colours if you want the same look in both modes.
+   ===================================================================== */
+
+:root{
+  /* ---- BASIC COLOURS (light mode) ---- */
+  --bg:#EEF1F6;        /* whole page background (the pale grey-blue behind everything) */
+  --surface:#FFFFFF;   /* white card / box background (used by .card, forms, notices) */
+  --ink:#15203B;       /* main text colour (dark blue), also used for dark buttons */
+  --ink-soft:#56617C;  /* lighter grey text (small descriptions) */
+  --line:#D6DCE8;      /* thin borders around boxes and inputs */
+  --field:#F6F8FB;     /* background inside input boxes and text areas */
+
+  /* ---- SECTION COLOURS: one colour per section ----
+     Change a hex code here and that section's homepage tile, page header
+     strip, buttons, chips and date boxes all change together. */
+  --c-lost:#FFD447;    /* Lost and found  (yellow) */
+  --c-mess:#FF8A65;    /* Mess            (orange) */
+  --c-doubt:#8C9BFF;   /* Academic doubts (purple-blue) */
+  --c-event:#3FCFAA;   /* Events          (green) */
+  --c-hostel:#FF8FB8;  /* Hostel complaints (pink) */
+
+  --on-accent:#15203B; /* text colour placed ON the coloured boxes above.
+                          If you pick a very dark section colour, change this to white (#FFFFFF). */
+  --accent:var(--c-lost); /* default accent; each section overrides it (see [data-s=...] below) */
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+/* ---- DARK MODE colours: used when the phone/computer is set to dark mode.
+   Same names as above, just dark values. Edit these to change dark mode. ---- */
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#0E1526; --surface:#172035; --ink:#EAF0FF; --ink-soft:#9DAAC9; --line:#2A3654; --field:#111A2E; }
+}
+:root[data-theme="dark"]{ --bg:#0E1526; --surface:#172035; --ink:#EAF0FF; --ink-soft:#9DAAC9; --line:#2A3654; --field:#111A2E; }
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+/* PAGE BACKGROUND: change 'var(--bg)' to a hex code (e.g. #FFF8E1) to colour the whole page directly */
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.55 'Instrument Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:'Bricolage Grotesque','Instrument Sans',system-ui,sans-serif;line-height:1.1;margin:0;letter-spacing:-.02em}
+h2{font-size:24px} h3{font-size:19px}
+p{margin:0}
+a{color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+.soft{color:var(--ink-soft)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* Each section page/tile sets --accent to its own colour from :root above.
+   You normally do not need to edit these lines. */
+[data-s=lost]{--accent:var(--c-lost)} [data-s=mess]{--accent:var(--c-mess)} [data-s=doubts]{--accent:var(--c-doubt)} [data-s=events]{--accent:var(--c-event)} [data-s=hostel]{--accent:var(--c-hostel)}
+
+/* top bar */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px;padding-bottom:14px}
+.brand{display:inline-flex;align-items:center;gap:10px;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:19px;line-height:1.15;text-decoration:none;letter-spacing:-.02em}
+.logo{width:48px;height:48px;flex:none;border-radius:50%;background:#fff;object-fit:contain;padding:1px;box-shadow:0 0 0 1px var(--line)}
+.logo.xl{width:104px;height:104px;box-shadow:0 0 0 1px var(--line),0 10px 24px -14px rgba(21,32,59,.5)}
+.who{display:flex;align-items:center;gap:12px;font-size:15px}
+.who span{color:var(--ink-soft)}
+
+/* buttons and fields */
+/* BUTTONS: the normal (dark) button. 'background' = button colour, 'color' = text colour */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 22px;border-radius:999px;border:1.5px solid transparent;background:var(--ink);color:var(--bg);font-weight:600;cursor:pointer;text-decoration:none;transition:opacity .15s,transform .15s ease}
+.btn:hover{opacity:.88}
+.btn:active{transform:scale(.95)}
+.btn{white-space:nowrap}
+/* Outline-only button (transparent background with a border) */
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+/* Coloured button: takes the section colour (--accent). Change 'background' to use a fixed colour */
+.btn.accent{background:var(--accent);color:var(--on-accent)}
+.btn.small{min-height:36px;padding:0 14px;font-size:14px}
+.btn[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.f{display:block;margin:0 0 16px;font-weight:600;font-size:14px}
+.f>span{display:block;margin-bottom:6px}
+/* INPUT BOXES, dropdowns and text areas: 'background' is the fill colour, 'border' is the outline */
+input[type=text],input[type=password],input[type=date],select,textarea{width:100%;min-height:44px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--field)}
+textarea{min-height:100px;resize:vertical}
+input[type=file]{width:100%;font-size:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.preview{display:block;max-width:220px;max-height:160px;border-radius:10px;margin-top:10px;border:1px solid var(--line)}
+/* CARDS: every white box (posts, complaints, doubts, forms).
+   CHANGE BACKGROUND HERE: replace var(--surface) with e.g. #E3F2FD */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px}
+/* FILTER BUTTON GROUPS (All / Open / Resolved etc.): 'background' is the pill container.
+   The selected button colour is in '.seg button[aria-pressed=true]' below. */
+.seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border:1.5px solid var(--line);border-radius:999px;background:var(--surface)}
+.seg button{border:0;background:transparent;padding:6px 14px;min-height:36px;border-radius:999px;cursor:pointer;font-weight:500;transition:background-color .2s ease,color .2s ease}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg.scroll{max-width:100%;overflow-x:auto;flex-wrap:nowrap}
+.seg.scroll button{white-space:nowrap}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:600}
+/* BADGES (small labels like Lost / Found / Solved) */
+.badge.lost{background:var(--ink);color:var(--bg)}
+.badge.found,.badge.solved{background:var(--c-lost);color:var(--on-accent)}
+.badge.solved{background:var(--c-event)}
+.badge.done{border:1.5px solid var(--line);color:var(--ink-soft)}
+/* CHIPS (small category labels like 'Hygiene', 'Mathematics'): coloured with the section colour */
+.chip{display:inline-block;padding:2px 10px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:600}
+.chip.line{background:transparent;border:1.5px solid var(--line);color:var(--ink-soft)}
+/* 'Nothing here yet' empty-state box (dashed border) */
+.empty{grid-column:1/-1;text-align:center;padding:44px 20px;border:1.5px dashed var(--line);border-radius:16px}
+.empty p{margin:8px 0 18px;color:var(--ink-soft)}
+
+/* login */
+.login{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:56px;align-items:center;padding-top:36px;padding-bottom:48px}
+.hero{font-size:clamp(32px,5vw,54px);font-weight:800;margin:20px 0 14px;max-width:12em}
+.lede{color:var(--ink-soft);max-width:34em;font-size:17px}
+.board{display:grid;grid-template-columns:1fr 1fr;gap:20px 18px;margin-top:40px;max-width:540px}
+/* LOGIN PAGE sticky notes: each note's colour is set in the four '.note:nth-child(...)' lines below */
+.note{--r:0deg;position:relative;padding:16px 16px 14px;border-radius:6px;color:var(--on-accent);font-size:14px;line-height:1.4;box-shadow:0 10px 20px -12px rgba(21,32,59,.55);transform:rotate(var(--r));animation:drop .55s cubic-bezier(.2,.8,.2,1) backwards}
+.note::before{content:"";position:absolute;top:-6px;left:50%;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--ink)}
+.note b{display:block;font-family:'Bricolage Grotesque',sans-serif;font-size:17px;margin-bottom:2px}
+/* CHANGE BACKGROUND HERE: note 1 = yellow, note 2 = orange, note 3 = purple, note 4 = green.
+   Replace var(--c-...) with any hex code. */
+.note:nth-child(1){--r:-2deg;background:var(--c-lost)}
+.note:nth-child(2){--r:1.6deg;background:var(--c-mess);animation-delay:.08s}
+.note:nth-child(3){--r:1.2deg;background:var(--c-doubt);animation-delay:.16s}
+.note:nth-child(4){--r:-1.8deg;background:var(--c-event);animation-delay:.24s}
+@keyframes drop{from{opacity:0;transform:translateY(-18px) rotate(var(--r))}to{opacity:1;transform:translateY(0) rotate(var(--r))}}
+.signin h2{font-size:28px;margin-bottom:6px}
+.signin .btn{width:100%;margin-top:6px}
+.fine{font-size:13px;color:var(--ink-soft);margin-top:14px}
+
+/* home */
+.greet{display:flex;align-items:center;gap:20px;padding-top:18px;padding-bottom:26px}
+.greet h1{font-size:clamp(26px,4.4vw,44px);font-weight:800}
+.greet p{margin-top:6px;font-size:18px}
+.tiles{display:grid;grid-template-columns:1fr;gap:16px}
+/* HOMEPAGE TILES (the big coloured boxes).
+   CHANGE BACKGROUND HERE: 'background:var(--accent)' uses the section colour from :root.
+   Replace var(--accent) with a hex code to colour ALL tiles the same. */
+.tile{position:relative;display:flex;flex-direction:column;gap:10px;min-height:230px;padding:24px;border-radius:24px;background:var(--accent);color:var(--on-accent);transition:transform .25s ease,box-shadow .25s ease}
+.tile:hover,.tile:focus-within{transform:translateY(-5px);box-shadow:0 18px 34px -18px rgba(21,32,59,.45)}
+.tile h2{font-size:30px;font-weight:800}
+.tile h2 a{text-decoration:none}
+.tile h2 a::after{content:"";position:absolute;inset:0;border-radius:24px}
+.tile h2 a:focus-visible{outline:none}
+.tile:has(h2 a:focus-visible){outline:3px solid var(--ink);outline-offset:3px}
+/* Small square behind the tile's icon (semi-transparent white) */
+.tile .ico{width:46px;height:46px;border-radius:13px;background:rgba(255,255,255,.55);display:grid;place-items:center}
+.tile p{max-width:26em}
+.tile .stat{font-weight:600}
+.pills{margin-top:auto;display:flex;flex-wrap:wrap;gap:8px}
+/* Link pills inside tiles (e.g. 'Browse posts'). Border colour = text colour; turns filled on hover */
+.pill{position:relative;z-index:1;padding:6px 14px;border-radius:999px;border:1.5px solid var(--on-accent);font-size:14px;font-weight:600;text-decoration:none;transition:background-color .2s ease,color .2s ease,transform .2s ease}
+.pill:hover{transform:translateY(-2px)}
+.pill:hover{background:var(--on-accent);color:var(--accent)}
+.next{margin-top:34px;padding-bottom:56px}
+.next h2{margin-bottom:12px}
+.next ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+/* 'Coming up' list rows on the homepage */
+.next a{display:flex;gap:16px;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-decoration:none}
+.next a b{min-width:92px}
+@media (min-width:760px){
+  .tiles{grid-template-columns:repeat(12,1fr)}
+  .tile:nth-child(1),.tile:nth-child(4){grid-column:span 7}
+  .tile:nth-child(2),.tile:nth-child(3){grid-column:span 5}
+  .tile:nth-child(5){grid-column:1/-1}
+}
+
+/* section pages */
+/* SECTION PAGE HEADER STRIP (the big coloured band at the top of each section).
+   CHANGE BACKGROUND HERE: replace var(--accent) with a hex code to override the section colour */
+.sechead{background:var(--accent);color:var(--on-accent);border-radius:0 0 30px 30px;padding:18px 0 22px}
+.back{display:inline-flex;align-items:center;gap:6px;font-weight:600;text-decoration:none;font-size:15px;margin-bottom:14px}
+.back svg{width:16px;height:16px}
+.sechead h1{font-size:clamp(32px,5vw,46px);font-weight:800}
+.sechead p{margin-top:8px;max-width:36em}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+/* Tab links inside the header strip; the current tab is filled (see 'aria-current=page' line) */
+.tabs a{padding:8px 16px;min-height:40px;display:inline-flex;align-items:center;border-radius:999px;border:1.5px solid var(--on-accent);font-weight:600;text-decoration:none}
+.tabs a:hover{background:rgba(255,255,255,.4)}
+.tabs a[aria-current=page]{background:var(--on-accent);color:var(--accent)}
+.body{padding-top:28px;padding-bottom:64px}
+.toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:20px}
+.toolbar input{max-width:280px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px;align-items:start}
+.formcard{max-width:640px}
+.formcard h2,.split h2{margin-bottom:16px}
+.stack{display:grid;gap:14px}
+
+/* lost and found */
+.post{display:flex;flex-direction:column;gap:8px}
+.post.done{opacity:.6}
+.thumb{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:var(--field)}
+.thumb.ph{display:grid;place-items:center;background:var(--accent);color:var(--on-accent)}
+.thumb.ph svg{width:44px;height:44px}
+.post h3{font-size:19px}
+.facts{display:flex;flex-wrap:wrap;gap:2px 16px;color:var(--ink-soft);font-size:14px}
+
+/* mess */
+.meals{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-top:16px}
+.meal ul{margin:12px 0 0;padding-left:18px}
+.meal li{margin:3px 0}
+.stars{display:flex;gap:2px;margin-bottom:16px}
+.stars button{border:0;background:none;cursor:pointer;font-size:34px;line-height:1;color:var(--line);padding:2px 4px;border-radius:8px;transition:transform .15s ease}
+.stars button:hover{transform:scale(1.15)}
+.stars button.on{color:#F5A524;animation:popIn .3s cubic-bezier(.34,1.56,.64,1) both}
+.rating{color:#F5A524;letter-spacing:1px}
+.steps{display:flex;gap:6px;list-style:none;margin:14px 0 0;padding:0}
+.steps li{flex:1;font-size:13px;color:var(--ink-soft)}
+/* Complaint progress bar (Submitted > In review > Resolved): grey = not reached yet */
+.steps li::before{content:"";display:block;height:6px;border-radius:3px;background:var(--line);margin-bottom:6px;transition:background-color .35s ease}
+/* Bar segment already reached: uses the section colour */
+.steps li.done::before{background:var(--accent)}
+.steps li.now{color:var(--ink);font-weight:600}
+/* Grey note box showing the staff reply on a complaint */
+.reply-note{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--field);font-size:14px}
+
+/* doubts */
+.doubt{display:grid;gap:10px}
+.doubt .foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;color:var(--ink-soft);font-size:14px}
+.replies{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px;margin-top:4px}
+/* Individual reply box under a doubt */
+.reply{padding:10px 12px;border-radius:10px;background:var(--field)}
+.reply small{display:block;color:var(--ink-soft)}
+.reply-form textarea{min-height:72px}
+
+/* events */
+/* EVENT NOTICE rows: 'background' is the white box, '.date' is the coloured date square */
+.notice{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:18px;padding:18px;background:var(--surface);border:1px solid var(--line);border-radius:16px}
+.notice.past{opacity:.6}
+/* Coloured date square on event notices. CHANGE BACKGROUND HERE (uses section colour) */
+.date{align-self:start;background:var(--accent);color:var(--on-accent);border-radius:12px;text-align:center;padding:10px 4px;font-family:'Bricolage Grotesque',sans-serif;line-height:1.1}
+.date b{display:block;font-size:32px}
+.date span{display:block;font-size:14px;font-weight:500}
+.notice h3{margin:6px 0}
+.notice p{margin-top:8px;max-width:60ch}
+.list{display:grid;gap:14px}
+
+/* toast */
+/* TOAST: the small dark message that pops up at the bottom (e.g. 'Complaint filed') */
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translate(-50%,14px) scale(.94);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:999px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .25s ease,transform .3s cubic-bezier(.34,1.56,.64,1);max-width:calc(100% - 32px);text-align:center;z-index:10}
+#toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
+
+@media (max-width:820px){
+  .login{grid-template-columns:1fr;gap:32px}
+  .split{grid-template-columns:1fr}
+  .notice{grid-template-columns:64px minmax(0,1fr)}
+  .notice .act{grid-column:2}
+  .who span{display:none}
+}
+@media (max-width:480px){ .two{grid-template-columns:1fr} .logo.xl{width:76px;height:76px} .brand{font-size:16px} .greet{gap:14px} }
+
+/* ---------- motion ---------- */
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fadeDown{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:translateY(0)}}
+@keyframes popIn{from{transform:scale(.4)}to{transform:scale(1)}}
+
+.top,.sechead{animation:fadeDown .4s ease both}
+.greet,.formcard,.login .signin{animation:fadeUp .45s ease both}
+.split>*{animation:fadeUp .45s ease both}
+.split>*:nth-child(2){animation-delay:80ms}
+.tiles>.tile{opacity:0;animation:fadeUp .45s ease forwards}
+.tiles>.tile:nth-child(1){animation-delay:0ms}
+.tiles>.tile:nth-child(2){animation-delay:70ms}
+.tiles>.tile:nth-child(3){animation-delay:140ms}
+.tiles>.tile:nth-child(4){animation-delay:210ms}
+.tiles>.tile:nth-child(5){animation-delay:280ms}
+
+.grid>*,.stack>*,.list>*,.meals>*,.next ul>li{opacity:0;animation:fadeUp .4s ease forwards}
+.grid>*:nth-child(1),.stack>*:nth-child(1),.list>*:nth-child(1),.meals>*:nth-child(1),.next ul>li:nth-child(1){animation-delay:0ms}
+.grid>*:nth-child(2),.stack>*:nth-child(2),.list>*:nth-child(2),.meals>*:nth-child(2),.next ul>li:nth-child(2){animation-delay:60ms}
+.grid>*:nth-child(3),.stack>*:nth-child(3),.list>*:nth-child(3),.meals>*:nth-child(3),.next ul>li:nth-child(3){animation-delay:120ms}
+.grid>*:nth-child(4),.stack>*:nth-child(4),.list>*:nth-child(4),.meals>*:nth-child(4),.next ul>li:nth-child(4){animation-delay:180ms}
+.grid>*:nth-child(5),.stack>*:nth-child(5),.list>*:nth-child(5),.meals>*:nth-child(5),.next ul>li:nth-child(5){animation-delay:240ms}
+.grid>*:nth-child(6),.stack>*:nth-child(6),.list>*:nth-child(6),.meals>*:nth-child(6),.next ul>li:nth-child(6){animation-delay:300ms}
+.grid>*:nth-child(7),.stack>*:nth-child(7),.list>*:nth-child(7),.meals>*:nth-child(7),.next ul>li:nth-child(7){animation-delay:360ms}
+.grid>*:nth-child(8),.stack>*:nth-child(8),.list>*:nth-child(8),.meals>*:nth-child(8),.next ul>li:nth-child(8){animation-delay:420ms}
+.grid>*:nth-child(9),.stack>*:nth-child(9),.list>*:nth-child(9),.meals>*:nth-child(9),.next ul>li:nth-child(9){animation-delay:480ms}
+.grid>*:nth-child(10),.stack>*:nth-child(10),.list>*:nth-child(10),.meals>*:nth-child(10),.next ul>li:nth-child(10){animation-delay:540ms}
+
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
