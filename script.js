@@ -40,6 +40,7 @@ const todayIdx = (new Date().getDay() + 6) % 7;
 const d0 = new Date(); d0.setHours(0,0,0,0);
 const iso = d => { const z = new Date(d.getTime() - d.getTimezoneOffset()*6e4); return z.toISOString().slice(0,10); };
 const fmtDate = ts => new Date(ts).toLocaleDateString('en-IN', {day:'numeric', month:'short'});
+const skel = () => '<div class="skel" role="status" aria-label="Loading"><i></i><i></i><i></i></div>';
 const plural = (n, w) => n + ' ' + (n === 1 ? w : (/[^aeiou]y$/i.test(w) ? w.slice(0, -1) + 'ies' : w + 's'));
 function ago(ts){
   const m = Math.round((Date.now() - ts) / 60000);
@@ -82,12 +83,7 @@ function seed(){
   const n = Date.now();
   return {
     user:null,
-    lost:[
-      {id:'l1',type:'found',title:'Steel water bottle',desc:'Blue bottle with a cat sticker. Left on the bench outside the library.',place:'Library entrance',date:iso(new Date(n-DAY)),contact:'Room 214, ask for Riya',img:null,mine:false,resolved:false,ts:n-DAY},
-      {id:'l2',type:'lost',title:'Scientific calculator',desc:'Casio fx-991 with the initials AK scratched on the back. Lost after the physics tutorial.',place:'Lecture hall block B',date:iso(new Date(n-2*DAY)),contact:'Room 112, Hostel B',img:null,mine:false,resolved:false,ts:n-2*DAY},
-      {id:'l3',type:'found',title:'Black earbuds case',desc:'Found on a table near the mess entrance. Case only, no earbuds inside.',place:'Mess hall',date:iso(new Date(n-3*3600e3)),contact:'Give the mess supervisor a call',img:null,mine:false,resolved:false,ts:n-3*3600e3},
-      {id:'l4',type:'lost',title:'Grey hoodie',desc:'Plain grey zip hoodie with a small tear on the left cuff. Left in the study room.',place:'Study room, ground floor',date:iso(new Date(n-DAY)),contact:'Message me on the hostel group',img:null,mine:true,resolved:false,ts:n-5*3600e3}
-    ],
+    lost:[],   /* lost and found now comes from the SERVER */
     complaints:[],   /* mess complaints now come from the SERVER */
     doubts:[],   /* doubts now come from the SERVER */
     remind:{},
@@ -97,7 +93,7 @@ function seed(){
 }
 function load(){ try{ const r = localStorage.getItem(KEY); if (r) return JSON.parse(r); }catch(e){} return seed(); }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
-let S = load();
+let S = load(); S.lost = [];   /* drop the old browser-only posts; the server is the source now */
 S.menu = JSON.parse(JSON.stringify(MENU));   /* the default menu; the real menu is loaded from the server */
 if (!S.hostel) S.hostel = hostelSeed();
 if (S.user && !S.user.role) S.user.role = 'student';
@@ -106,7 +102,7 @@ S.doubts = [];       /* so are doubts */
 S.feedbackInfo = {count:0, avg:null, recent:[]};   /* and mess feedback */
 S.events = [];       /* and events */
 if (S.user && !S.user.token) S.user = null;   /* old prototype sign-in has no server token: ask to sign in again */
-const ui = {postType:'lost', lostF:'all', lostQ:'', day:todayIdx, rating:0, dSub:'All', dUnsolved:false, open:null, evCat:'All', evTab:'upcoming', img:{lost:null, doubt:null}, loginMode:'student', staffRole:'teacher', editingMeal:null, hostelF:'all', hostelLoaded:false, hostelErr:'', complaintsLoaded:false, complaintsErr:'', doubtsLoaded:false, doubtsErr:'', feedbackLoaded:false, feedbackErr:'', eventsLoaded:false, eventsErr:'', evArg:''};
+const ui = {postType:'lost', lostF:'all', lostQ:'', day:todayIdx, rating:0, dSub:'All', dUnsolved:false, open:null, evCat:'All', evTab:'upcoming', lostLoaded:false, lostErr:'', img:{lost:null, doubt:null}, loginMode:'student', staffRole:'teacher', editingMeal:null, hostelF:'all', hostelLoaded:false, hostelErr:'', complaintsLoaded:false, complaintsErr:'', doubtsLoaded:false, doubtsErr:'', feedbackLoaded:false, feedbackErr:'', eventsLoaded:false, eventsErr:'', evArg:''};
 
 /* ---------- BACKEND CONNECTION ----------
    api('/hostel') calls the server at /api/hostel and returns the answer (or throws an Error with a
@@ -266,14 +262,24 @@ function lostCard(p){
     <div><span class="badge ${p.type}">${p.type === 'lost' ? 'Lost' : 'Found'}</span> ${p.resolved ? '<span class="badge done">Returned</span>' : ''}</div>
     <h3>${esc(p.title)}</h3><p>${esc(p.desc)}</p>
     <div class="facts"><span>Where: ${esc(p.place)}</span><span>Date: ${esc(p.date)}</span><span>Contact: ${esc(p.contact)}</span></div>
-    ${p.mine && !p.resolved ? `<div><button class="btn ghost small" data-act="resolve" data-v="${p.id}">Mark as returned</button></div>` : ''}</article>`;
+    ${(p.mine && !p.resolved) || p.canDelete ? `<div>${p.mine && !p.resolved ? `<button class="btn ghost small" data-act="resolve" data-v="${p.id}">Mark as returned</button> ` : ''}${p.canDelete ? `<button class="btn ghost small" data-act="lostDelete" data-v="${p.id}">Delete</button>` : ''}</div>` : ''}</article>`;
 }
 function lostList(){
+  if (ui.lostErr) return `<div class="empty"><h3>Could not load posts</h3><p>${esc(ui.lostErr)}</p><button type="button" class="btn accent small" data-act="lostReload">Try again</button></div>`;
+  if (!ui.lostLoaded) return `${skel()}`;
   let l = S.lost.slice().sort((a,b) => b.ts - a.ts);
   if (ui.lostF !== 'all') l = l.filter(p => p.type === ui.lostF);
   const q = ui.lostQ.trim().toLowerCase();
   if (q) l = l.filter(p => (p.title + ' ' + p.desc + ' ' + p.place).toLowerCase().includes(q));
   return l.length ? l.map(lostCard).join('') : empty('No posts match', 'Try a different search, or post the item yourself so others can help.', '#/lost/post', 'Post an item');
+}
+/* Ask the server for the latest Lost and found posts, then redraw the list and the home tile. */
+async function refreshLost(){
+  if (!S.user || !['student','teacher'].includes(S.user.role)) return;
+  try { S.lost = (await api('/lost')).map(p => ({...p, id:String(p.id)})); ui.lostErr = ''; ui.lostLoaded = true; }
+  catch(e){ ui.lostErr = e.message; }
+  const el = $('#lostList'); if (el) el.innerHTML = lostList();
+  const st = $('#stat-lost'); if (st && ui.lostLoaded) st.textContent = plural(S.lost.filter(p => !p.resolved).length, 'open post');
 }
 /* PAGE: LOST AND FOUND  ->  #/lost (browse posts) and #/lost/post (post an item form) */
 function lostView(tab){
@@ -331,7 +337,7 @@ async function refreshMenu(){
 /* The "Recent feedback" box: loading / error / list. */
 function feedbackPanel(){
   if (ui.feedbackErr) return `<h2>Recent feedback</h2><div class="empty"><h3>Could not load feedback</h3><p>${esc(ui.feedbackErr)}</p><button type="button" class="btn accent small" data-act="feedbackReload">Try again</button></div>`;
-  if (!ui.feedbackLoaded) return `<h2>Recent feedback</h2><div class="empty"><p>Loading feedback...</p></div>`;
+  if (!ui.feedbackLoaded) return `<h2>Recent feedback</h2>${skel()}`;
   const f = S.feedbackInfo;
   return `<h2>Recent feedback</h2>${f.avg ? `<p class="soft" style="margin-bottom:14px">Average rating ${f.avg} out of 5 from ${plural(f.count,'response')}</p>` : ''}
     <div class="stack">${f.recent.length ? f.recent.map(x => `<article class="card"><div><b>${esc(x.meal)}</b> <span class="rating" aria-label="${plural(x.rating,'star')}">${starText(x.rating)}</span></div><p>${esc(x.comment)}</p><p class="soft" style="font-size:14px">${ago(x.ts)}</p></article>`).join('') : empty('No feedback yet','Nothing has come in yet.')}</div>`;
@@ -359,7 +365,7 @@ function complaintCard(c, staff){
 }
 function complaintsListHTML(){
   if (ui.complaintsErr) return `<div class="empty"><h3>Could not load complaints</h3><p>${esc(ui.complaintsErr)}</p><button type="button" class="btn accent small" data-act="complaintsReload">Try again</button></div>`;
-  if (!ui.complaintsLoaded) return `<div class="empty"><p>Loading complaints...</p></div>`;
+  if (!ui.complaintsLoaded) return `${skel()}`;
   const staff = S.user.role === 'mess';
   const list = S.complaints.slice().sort((a,b) => b.ts - a.ts).map(c => complaintCard(c, staff)).join('');
   return list || empty('No complaints yet','Anything filed will show up here with its status.');
@@ -425,7 +431,7 @@ function doubtCard(d, canSolve){
 /* Shows "Loading..." or an error box until the doubts have arrived from the server. Empty text = ready. */
 function doubtState(){
   if (ui.doubtsErr) return `<div class="empty"><h3>Could not load doubts</h3><p>${esc(ui.doubtsErr)}</p><button type="button" class="btn accent small" data-act="doubtsReload">Try again</button></div>`;
-  if (!ui.doubtsLoaded) return `<div class="empty"><p>Loading doubts...</p></div>`;
+  if (!ui.doubtsLoaded) return `${skel()}`;
   return '';
 }
 function doubtList(){
@@ -487,7 +493,7 @@ function doubtsView(tab){
 /* ---------- events ---------- */
 function evList(){
   if (ui.eventsErr) return `<div class="empty"><h3>Could not load events</h3><p>${esc(ui.eventsErr)}</p><button type="button" class="btn accent small" data-act="eventsReload">Try again</button></div>`;
-  if (!ui.eventsLoaded) return `<div class="empty"><p>Loading events...</p></div>`;
+  if (!ui.eventsLoaded) return `${skel()}`;
   const edit = canEditEvents();
   let l = S.events.slice();
   if (ui.evCat !== 'All') l = l.filter(e => e.cat === ui.evCat);
@@ -512,7 +518,7 @@ function eventFormHTML(arg){
   let e = null;
   if (arg){
     if (ui.eventsErr) return empty('Could not load the event', ui.eventsErr, '#/events', 'Back to events');
-    if (!ui.eventsLoaded) return `<div class="empty"><p>Loading event...</p></div>`;
+    if (!ui.eventsLoaded) return `${skel()}`;
     e = S.events.find(x => x.id === arg);
     if (!e) return empty('Event not found', 'It may have been deleted.', '#/events', 'Back to events');
   }
@@ -566,7 +572,7 @@ function hostelCard(c){
 }
 function hostelList(){
   if (ui.hostelErr) return `<div class="empty"><h3>Could not load complaints</h3><p>${esc(ui.hostelErr)}</p><button type="button" class="btn accent small" data-act="hostelReload">Try again</button></div>`;
-  if (!ui.hostelLoaded) return `<div class="empty"><p>Loading complaints...</p></div>`;
+  if (!ui.hostelLoaded) return `${skel()}`;
   let l = S.hostel.slice().sort((a,b) => b.ts - a.ts);
   if (ui.hostelF === 'open') l = l.filter(c => c.status < 2);
   if (ui.hostelF === 'resolved') l = l.filter(c => c.status === 2);
@@ -619,10 +625,39 @@ function render(){
   app.innerHTML = v(tab, arg);
   if (v === homeView || v === hostelView) refreshHostel();   /* these pages show server data */
   if (v === homeView || v === eventsView) refreshEvents();
+  if (v === homeView || v === lostView) refreshLost();
   if (v === homeView) refreshComplaints();
   if (v === messView) messRefresh(tab);
   if (v === homeView || (v === doubtsView && tab !== 'ask')) refreshDoubts();
 }
+
+/* ANIMATION HELPERS: page fade, mobile bottom tab bar (students), and count-up numbers.
+   They run after every full page draw. All motion is switched off by the reduce-motion rule in style.css. */
+const MOTION_OK = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const renderPage = render;
+render = function(){ renderPage(); finishPage(); };
+function bottomBar(){
+  const cur = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home';
+  const items = [['home','Home',svg('<path d="M3 11l9-7 9 7v9.5H3z"/><path d="M9.5 20.5v-6h5v6"/>')],
+    ['lost','Lost',ICON.lost],['mess','Mess',ICON.mess],['doubts','Doubts',ICON.doubts],['events','Events',ICON.events],['hostel','Hostel',ICON.hostel]];
+  return `<nav class="bottombar" aria-label="Sections">${items.map(([k,l,i]) => `<a href="#/${k}"${k === cur ? ' aria-current="page"' : ''}>${i}<span>${l}</span></a>`).join('')}</nav>`;
+}
+function finishPage(){
+  app.classList.remove('pgIn'); void app.offsetWidth; app.classList.add('pgIn');
+  if (S.user && S.user.role === 'student') app.insertAdjacentHTML('beforeend', bottomBar());
+}
+function countUp(el){
+  const m = el.textContent.match(/^(\d+)(.*)$/);
+  if (!m || el._busy || el._done === el.textContent || !MOTION_OK) return;
+  const end = +m[1], rest = m[2], final = el.textContent, t0 = performance.now();
+  el._busy = true;
+  (function f(t){
+    const p = Math.min((t - t0) / 800, 1);
+    el.firstChild.nodeValue = Math.round(end * (1 - Math.pow(1 - p, 3))) + rest;
+    if (p < 1) requestAnimationFrame(f); else { el._busy = false; el._done = final; }
+  })(t0);
+}
+new MutationObserver(() => app.querySelectorAll('.stat').forEach(countUp)).observe(app, {childList:true, subtree:true});
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0,0); });
 function go(h){ const same = location.hash === h; location.hash = h; if (same) render(); }
 
@@ -633,12 +668,21 @@ function refreshDoubtCount(){
 }
 /* BUTTON CLICKS: each button in the HTML has data-act="name", and the function with that name below runs. */
 const ACT = {
-  logout(){ S.user = null; S.hostel = []; S.complaints = []; S.doubts = []; ui.open = null; ui.doubtsLoaded = false; ui.doubtsErr = ''; S.feedbackInfo = {count:0, avg:null, recent:[]}; ui.feedbackLoaded = false; ui.feedbackErr = ''; S.events = []; ui.eventsLoaded = false; ui.eventsErr = ''; ui.hostelLoaded = false; ui.hostelErr = ''; ui.complaintsLoaded = false; ui.complaintsErr = ''; ui.loginMode = 'student'; ui.staffRole = 'teacher'; save(); location.hash = '#/login'; render(); },
+  logout(){ S.user = null; S.hostel = []; S.complaints = []; S.doubts = []; S.lost = []; ui.lostLoaded = false; ui.lostErr = ''; ui.open = null; ui.doubtsLoaded = false; ui.doubtsErr = ''; S.feedbackInfo = {count:0, avg:null, recent:[]}; ui.feedbackLoaded = false; ui.feedbackErr = ''; S.events = []; ui.eventsLoaded = false; ui.eventsErr = ''; ui.hostelLoaded = false; ui.hostelErr = ''; ui.complaintsLoaded = false; ui.complaintsErr = ''; ui.loginMode = 'student'; ui.staffRole = 'teacher'; save(); location.hash = '#/login'; render(); },
   loginMode(b,v){ ui.loginMode = v; ui.staffRole = 'teacher'; $('#signinCard').innerHTML = signinCard(); },
   staffRole(b,v){ ui.staffRole = v; $('#signinCard').innerHTML = signinCard(); },
   postType(b,v){ ui.postType = v; pressed(b); },
   lostFilter(b,v){ ui.lostF = v; pressed(b); $('#lostList').innerHTML = lostList(); },
-  resolve(b,v){ const p = S.lost.find(x => x.id === v); if (p){ p.resolved = true; save(); $('#lostList').innerHTML = lostList(); toast('Marked as returned'); } },
+  async resolve(b,v){
+    try { await api('/lost/' + v, {method:'PATCH', body:{resolved:true}}); await refreshLost(); toast('Marked as returned'); }
+    catch(e){ toast(e.message); }
+  },
+  async lostDelete(b,v){
+    if (!window.confirm('Delete this post? This cannot be undone.')) return;
+    try { await api('/lost/' + v, {method:'DELETE'}); await refreshLost(); toast('Post deleted'); }
+    catch(e){ toast(e.message); }
+  },
+  lostReload(){ ui.lostErr = ''; ui.lostLoaded = false; $('#lostList').innerHTML = lostList(); refreshLost(); },
   day(b,v){ ui.day = +v; pressed(b); $('#menuTitle').textContent = DAYFULL[ui.day]; ui.editingMeal = null; $('#menuBody').innerHTML = menuBody(); },
   editMenu(b,v){ ui.editingMeal = v; $('#menuBody').innerHTML = menuBody(); },
   cancelMenu(b,v){ ui.editingMeal = null; $('#menuBody').innerHTML = menuBody(); },
@@ -723,9 +767,13 @@ const FORMS = {
     } catch(e){ toast(e.message); }
     finally { btn.disabled = false; }
   },
-  lost(d){
-    S.lost.push({id:uid(), type:ui.postType, title:d.title.trim(), desc:d.desc.trim(), place:d.place.trim(), date:d.date, contact:d.contact.trim(), img:ui.img.lost, mine:true, resolved:false, ts:Date.now()});
-    ui.img.lost = null; save(); toast('Item posted'); go('#/lost');
+  async lost(d, f){
+    const btn = f.querySelector('[data-submit]'); btn.disabled = true;
+    try {
+      await api('/lost', {method:'POST', body:{type:ui.postType, title:d.title, desc:d.desc, place:d.place, date:d.date, contact:d.contact, img:ui.img.lost}});
+      ui.img.lost = null; ui.lostF = 'all'; ui.lostLoaded = false; toast('Item posted'); go('#/lost');
+    } catch(e){ toast(e.message); }
+    finally { btn.disabled = false; }
   },
   async feedback(d, f){
     if (!ui.rating){ toast('Pick a star rating first'); return; }
