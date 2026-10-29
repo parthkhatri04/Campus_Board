@@ -5,7 +5,7 @@
    1. Starts a web server (Express) on http://localhost:3000
    2. Creates a database file (campus.db) with SQLite
    3. Lets people REGISTER and LOG IN (passwords are stored hashed)
-   4. Provides the HOSTEL COMPLAINTS API
+   4. Provides the HOSTEL COMPLAINTS API (and mess, doubts, events, lost and found, clubs)
    5. Also shows your website at http://localhost:3000
 
    Run it:   cd backend   then   node server.js
@@ -54,7 +54,7 @@ async function setupDatabase() {
     name TEXT NOT NULL,
     login_id TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- student ID (e.g. 25BEC001) or staff username
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL,            -- student | teacher | mess | warden
+    role TEXT NOT NULL,            -- student | teacher | mess | warden | clubhead
     subject TEXT,                  -- only for teachers
     year INTEGER,                  -- B.Tech year (1 to 4), students only
     created_at INTEGER NOT NULL
@@ -150,6 +150,47 @@ async function setupDatabase() {
     created_at INTEGER NOT NULL,
     FOREIGN KEY (created_by) REFERENCES users(id)
   )`);
+
+  /* ---- CLUBS ---- */
+  /* Databases made before clubs existed get the 'club' column added to users (only club heads use it). */
+  const uc2 = await all('PRAGMA table_info(users)');
+  if (!uc2.some(c => c.name === 'club')) await run('ALTER TABLE users ADD COLUMN club TEXT');
+  await run(`CREATE TABLE IF NOT EXISTS clubs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT NOT NULL UNIQUE,     -- short address name, e.g. tsoc or atharv-cricket
+    name TEXT NOT NULL,
+    full_name TEXT NOT NULL,       -- e.g. The Society of Coders
+    kind TEXT NOT NULL,            -- technical | non-technical
+    parent_slug TEXT,              -- set for the sports inside Atharv
+    about TEXT NOT NULL DEFAULT '',
+    sort INTEGER NOT NULL DEFAULT 0
+  )`);
+  await run(`CREATE TABLE IF NOT EXISTS club_posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    club_slug TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_by INTEGER,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY (club_slug) REFERENCES clubs(slug)
+  )`);
+  await run(`CREATE TABLE IF NOT EXISTS club_gallery (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    club_slug TEXT NOT NULL,
+    caption TEXT NOT NULL DEFAULT '',
+    img TEXT NOT NULL,             -- small image data URL
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY (club_slug) REFERENCES clubs(slug)
+  )`);
+  await run(`CREATE TABLE IF NOT EXISTS club_members (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    club_slug TEXT NOT NULL,
+    name TEXT NOT NULL,
+    year INTEGER NOT NULL,         -- B.Tech year 1 to 4
+    position TEXT NOT NULL,        -- Head | Co-head | Core member | Member
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY (club_slug) REFERENCES clubs(slug)
+  )`);
 }
 
 /* DEMO STAFF ACCOUNTS: made only when the database is empty. Staff cannot register on the site;
@@ -178,6 +219,52 @@ async function seedStaff() {
   console.log(PRODUCTION ? 'STAFF ACCOUNTS (shown only once, save them now):\n  ' + made.join('\n  ') : 'Demo staff created (username / password): warden / warden123, mess / mess123, dr.sharma / teacher123 (and 4 more teachers)');
 }
 
+/* CLUBS AND CLUB HEADS: made at start-up if missing (safe to run every time; nothing is overwritten).
+   Each club has ONE club-head login (username = the club's short name below). The sports inside
+   Atharv are managed by the Atharv head. CHANGE THE DEMO PASSWORD before real use.
+   Each row:  [short name / username, display name, full name, kind] */
+const CLUBS = [
+  ['tsoc',         'TSOC',         'The Society of Coders',     'technical'],
+  ['cybercell',    'Cyber Cell',   'Cyber Cell',                'technical'],
+  ['comet',        'Comet',        'Community of Electronics',  'technical'],
+  ['indradhanush', 'IndraDhanush', 'Painting Club',             'non-technical'],
+  ['capriccio',    'Capriccio',    'Music Club',                'non-technical'],
+  ['igniters',     'Igniters',     'Dance Club',                'non-technical'],
+  ['shutterbug',   'ShutterBug',   'Photography Club',          'non-technical'],
+  ['moneymatters', 'MoneyMatters', 'Finance Club',              'non-technical'],
+  ['cdt',          'CDT',          'Club D Theatre, the Drama Club', 'non-technical'],
+  ['atharv',       'Atharv',       'Sports Club',               'non-technical']
+];
+const SPORTS = [['volleyball', 'Volleyball'], ['basketball', 'Basketball'], ['badminton', 'Badminton'], ['chess', 'Chess'],
+  ['esports', 'Esports'], ['cricket', 'Cricket'], ['table-tennis', 'Table tennis'], ['football', 'Football'], ['tug-of-war', 'Tug of war']];
+async function seedClubs() {
+  let sort = 0;
+  for (const [slug, name, full, kind] of CLUBS) {
+    await run('INSERT OR IGNORE INTO clubs (slug,name,full_name,kind,parent_slug,sort) VALUES (?,?,?,?,NULL,?)', [slug, name, full, kind, ++sort * 100]);
+  }
+  let k = 0;
+  for (const [s, label] of SPORTS) {
+    await run('INSERT OR IGNORE INTO clubs (slug,name,full_name,kind,parent_slug,sort) VALUES (?,?,?,?,?,?)',
+      ['atharv-' + s, label, 'Atharv Sports Club', 'non-technical', 'atharv', 1000 + ++k]);
+  }
+  /* one welcome note per club, only the very first time */
+  const { n: posts } = await get('SELECT COUNT(*) AS n FROM club_posts');
+  if (posts === 0) for (const [slug, name] of CLUBS)
+    await run('INSERT INTO club_posts (club_slug,title,body,created_at) VALUES (?,?,?,?)',
+      [slug, 'Welcome to ' + name, 'Announcements from ' + name + ' will appear here. The club head can post notices, add photos and list members.', Date.now()]);
+  /* club-head logins */
+  const made = [];
+  for (const [slug, name] of CLUBS) {
+    if (await get('SELECT id FROM users WHERE login_id = ?', [slug])) continue;
+    const pw = PRODUCTION ? require('crypto').randomBytes(9).toString('base64url') : 'club123';
+    made.push(slug + ' / ' + pw);
+    await run('INSERT INTO users (login_id,name,password_hash,role,club,created_at) VALUES (?,?,?,?,?,?)',
+      [slug, name + ' Head', await bcrypt.hash(pw, 10), 'clubhead', slug, Date.now()]);
+  }
+  if (made.length) console.log(PRODUCTION ? 'CLUB HEAD ACCOUNTS (shown only once, save them now):\n  ' + made.join('\n  ')
+    : 'Demo club heads created (username / password): ' + made.map(m => m.split(' / ')[0]).join(', ') + '  (password: club123)');
+}
+
 /* ---------------------------------------------------------------------
    HELPERS: login check and role check
    --------------------------------------------------------------------- */
@@ -196,6 +283,11 @@ const only = (...roles) => (req, res, next) =>
 const wrap = fn => (req, res) => fn(req, res).catch(e => { console.error(e); res.status(500).json({ error: 'Server error' }); });
 
 const clean = v => (typeof v === 'string' ? v.trim() : '');
+/* What the website is told about a user. Club heads also get their club's short name and display name. */
+async function publicUser(u) {
+  const c = u.club ? await get('SELECT name FROM clubs WHERE slug = ?', [u.club]) : null;
+  return { loginId: u.login_id, name: u.name, role: u.role, subject: u.subject, year: u.year, club: u.club || null, clubName: c ? c.name : null };
+}
 
 /* ---------------------------------------------------------------------
    ROUTES: ACCOUNTS
@@ -233,14 +325,14 @@ app.post('/api/login', wrap(async (req, res) => {
   if (u.role !== wanted) return res.status(403).json({ error: u.role === 'student' ? 'This is a student account. Use the Student sign-in.' : 'This is a staff account. Use the Staff sign-in and pick your role.' });
   fails.delete(key);
   const token = jwt.sign({ id: u.id, role: u.role, name: u.name }, JWT_SECRET, { expiresIn: '7d' });
-  res.json({ token, user: { loginId: u.login_id, name: u.name, role: u.role, subject: u.subject, year: u.year } });
+  res.json({ token, user: await publicUser(u) });
 }));
 
 /* GET /api/me   -> who am I? (needs token) */
 app.get('/api/me', auth, wrap(async (req, res) => {
-  const u = await get('SELECT login_id, name, role, subject, year FROM users WHERE id = ?', [req.user.id]);
+  const u = await get('SELECT login_id, name, role, subject, year, club FROM users WHERE id = ?', [req.user.id]);
   if (!u) return res.status(401).json({ error: 'Account not found' });
-  res.json({ user: { loginId: u.login_id, name: u.name, role: u.role, subject: u.subject, year: u.year } });
+  res.json({ user: await publicUser(u) });
 }));
 
 /* ---------------------------------------------------------------------
@@ -635,10 +727,147 @@ app.delete('/api/lost/:id', auth, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+/* ---------------------------------------------------------------------
+   ROUTES: CLUBS
+   Everyone signed in can READ. Only the head of a club can change that club
+   (the Atharv head also manages every sport inside Atharv). The SERVER checks this
+   from the database, so the browser cannot fake it.
+   --------------------------------------------------------------------- */
+const clubReader = only('student', 'teacher', 'clubhead');
+const POSITIONS = ['Head', 'Co-head', 'Core member', 'Member'];
+const loadClub = slug => get('SELECT * FROM clubs WHERE slug = ?', [slug]);
+async function canEditClub(userId, club) {
+  const u = await get('SELECT role, club FROM users WHERE id = ?', [userId]);
+  return !!u && u.role === 'clubhead' && !!u.club && (u.club === club.slug || u.club === club.parent_slug);
+}
+/* clubEditor: runs after auth on every club change. Finds the club and checks the user is its head. */
+const clubEditor = async (req, res, next) => {
+  try {
+    const club = await loadClub(req.params.slug);
+    if (!club) return res.status(404).json({ error: 'Club not found' });
+    if (!(await canEditClub(req.user.id, club))) return res.status(403).json({ error: 'Only the head of this club can make changes' });
+    req.club = club; next();
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); }
+};
+const clubImg = img => typeof img === 'string' && img.length <= 300000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img);
+
+/* GET /api/clubs   -> every club with its post and member counts (for the club lists) */
+app.get('/api/clubs', auth, clubReader, wrap(async (req, res) => {
+  const rows = await all('SELECT * FROM clubs ORDER BY sort, id');
+  const posts = await all('SELECT club_slug, COUNT(*) AS n, MAX(created_at) AS ts FROM club_posts GROUP BY club_slug');
+  const members = await all('SELECT club_slug, COUNT(*) AS n FROM club_members GROUP BY club_slug');
+  const p = Object.fromEntries(posts.map(r => [r.club_slug, r])), m = Object.fromEntries(members.map(r => [r.club_slug, r.n]));
+  res.json(rows.map(c => ({ slug: c.slug, name: c.name, full: c.full_name, kind: c.kind, parent: c.parent_slug,
+    posts: p[c.slug] ? p[c.slug].n : 0, last: p[c.slug] ? p[c.slug].ts : null, members: m[c.slug] || 0 })));
+}));
+
+/* GET /api/clubs/:slug   -> one club: about, head, announcements, gallery, members, sports (Atharv) */
+app.get('/api/clubs/:slug', auth, clubReader, wrap(async (req, res) => {
+  const c = await loadClub(req.params.slug);
+  if (!c) return res.status(404).json({ error: 'Club not found' });
+  const head = await get("SELECT name FROM users WHERE role = 'clubhead' AND club = ?", [c.parent_slug || c.slug]);
+  const posts = await all('SELECT * FROM club_posts WHERE club_slug = ? ORDER BY created_at DESC, id DESC', [c.slug]);
+  const gallery = await all('SELECT * FROM club_gallery WHERE club_slug = ? ORDER BY id DESC', [c.slug]);
+  const members = await all(`SELECT * FROM club_members WHERE club_slug = ?
+    ORDER BY CASE position WHEN 'Head' THEN 0 WHEN 'Co-head' THEN 1 WHEN 'Core member' THEN 2 ELSE 3 END, name COLLATE NOCASE`, [c.slug]);
+  const sports = await all(`SELECT slug, name,
+    (SELECT COUNT(*) FROM club_posts p WHERE p.club_slug = clubs.slug) AS posts,
+    (SELECT COUNT(*) FROM club_members m WHERE m.club_slug = clubs.slug) AS members
+    FROM clubs WHERE parent_slug = ? ORDER BY sort`, [c.slug]);
+  const parent = c.parent_slug ? await get('SELECT slug, name FROM clubs WHERE slug = ?', [c.parent_slug]) : null;
+  res.json({
+    club: { slug: c.slug, name: c.name, full: c.full_name, kind: c.kind, about: c.about, parent, head: head ? head.name : null, canEdit: await canEditClub(req.user.id, c) },
+    posts: posts.map(r => ({ id: r.id, title: r.title, body: r.body, ts: r.created_at })),
+    gallery: gallery.map(r => ({ id: r.id, caption: r.caption, img: r.img, ts: r.created_at })),
+    members: members.map(r => ({ id: r.id, name: r.name, year: r.year, position: r.position })),
+    sports
+  });
+}));
+
+/* PATCH /api/clubs/:slug   body: { about, headName? }   (the club head) */
+app.patch('/api/clubs/:slug', auth, clubEditor, wrap(async (req, res) => {
+  const about = clean(req.body.about);
+  if (about.length > 400) return res.status(400).json({ error: 'The about text can be at most 400 characters' });
+  if (req.body.headName !== undefined && !req.club.parent_slug) {
+    const n = clean(req.body.headName);
+    if (n.length < 2 || n.length > 60) return res.status(400).json({ error: 'Enter the head\'s name (2 to 60 characters)' });
+    await run("UPDATE users SET name = ? WHERE role = 'clubhead' AND club = ?", [n, req.club.slug]);
+  }
+  await run('UPDATE clubs SET about = ? WHERE slug = ?', [about, req.club.slug]);
+  res.json({ ok: true });
+}));
+
+/* ANNOUNCEMENTS:  POST /api/clubs/:slug/posts   PATCH|DELETE /api/clubs/:slug/posts/:id   body: { title, body } */
+function checkClubPost(b) {
+  const title = clean(b.title), body = clean(b.body);
+  if (!title || title.length > 100) return { error: 'Enter a title (max 100 characters)' };
+  if (!body || body.length > 600) return { error: 'Enter the announcement (max 600 characters)' };
+  return { title, body };
+}
+app.post('/api/clubs/:slug/posts', auth, clubEditor, wrap(async (req, res) => {
+  const v = checkClubPost(req.body); if (v.error) return res.status(400).json({ error: v.error });
+  const r = await run('INSERT INTO club_posts (club_slug,title,body,created_by,created_at) VALUES (?,?,?,?,?)', [req.club.slug, v.title, v.body, req.user.id, Date.now()]);
+  res.status(201).json({ id: r.lastID });
+}));
+app.patch('/api/clubs/:slug/posts/:id', auth, clubEditor, wrap(async (req, res) => {
+  if (!(await get('SELECT id FROM club_posts WHERE id = ? AND club_slug = ?', [req.params.id, req.club.slug]))) return res.status(404).json({ error: 'Announcement not found' });
+  const v = checkClubPost(req.body); if (v.error) return res.status(400).json({ error: v.error });
+  await run('UPDATE club_posts SET title = ?, body = ? WHERE id = ?', [v.title, v.body, req.params.id]);
+  res.json({ ok: true });
+}));
+app.delete('/api/clubs/:slug/posts/:id', auth, clubEditor, wrap(async (req, res) => {
+  const r = await run('DELETE FROM club_posts WHERE id = ? AND club_slug = ?', [req.params.id, req.club.slug]);
+  if (!r.changes) return res.status(404).json({ error: 'Announcement not found' });
+  res.json({ ok: true });
+}));
+
+/* GALLERY:  POST /api/clubs/:slug/gallery   body: { caption?, img }   DELETE /api/clubs/:slug/gallery/:id   (max 20 photos per club) */
+app.post('/api/clubs/:slug/gallery', auth, clubEditor, wrap(async (req, res) => {
+  const caption = clean(req.body.caption);
+  if (caption.length > 80) return res.status(400).json({ error: 'The caption can be at most 80 characters' });
+  if (!clubImg(req.body.img)) return res.status(400).json({ error: 'Choose a valid photo (JPG, PNG or WebP, not too large)' });
+  const { n } = await get('SELECT COUNT(*) AS n FROM club_gallery WHERE club_slug = ?', [req.club.slug]);
+  if (n >= 20) return res.status(400).json({ error: 'The gallery is full (20 photos). Delete one to add another.' });
+  const r = await run('INSERT INTO club_gallery (club_slug,caption,img,created_at) VALUES (?,?,?,?)', [req.club.slug, caption, req.body.img, Date.now()]);
+  res.status(201).json({ id: r.lastID });
+}));
+app.delete('/api/clubs/:slug/gallery/:id', auth, clubEditor, wrap(async (req, res) => {
+  const r = await run('DELETE FROM club_gallery WHERE id = ? AND club_slug = ?', [req.params.id, req.club.slug]);
+  if (!r.changes) return res.status(404).json({ error: 'Photo not found' });
+  res.json({ ok: true });
+}));
+
+/* MEMBERS:  POST /api/clubs/:slug/members   PATCH|DELETE /api/clubs/:slug/members/:id   body: { name, year (1-4), position } */
+function checkClubMember(b) {
+  const name = clean(b.name), year = b.year, position = clean(b.position);
+  if (name.length < 2 || name.length > 60) return { error: 'Enter the name (2 to 60 characters)' };
+  if (![1, 2, 3, 4].includes(year)) return { error: 'Choose the year of study (1st to 4th year)' };
+  if (!POSITIONS.includes(position)) return { error: 'Choose a valid position' };
+  return { name, year, position };
+}
+app.post('/api/clubs/:slug/members', auth, clubEditor, wrap(async (req, res) => {
+  const v = checkClubMember(req.body); if (v.error) return res.status(400).json({ error: v.error });
+  const { n } = await get('SELECT COUNT(*) AS n FROM club_members WHERE club_slug = ?', [req.club.slug]);
+  if (n >= 200) return res.status(400).json({ error: 'The member list is full (200 people)' });
+  const r = await run('INSERT INTO club_members (club_slug,name,year,position,created_at) VALUES (?,?,?,?,?)', [req.club.slug, v.name, v.year, v.position, Date.now()]);
+  res.status(201).json({ id: r.lastID });
+}));
+app.patch('/api/clubs/:slug/members/:id', auth, clubEditor, wrap(async (req, res) => {
+  if (!(await get('SELECT id FROM club_members WHERE id = ? AND club_slug = ?', [req.params.id, req.club.slug]))) return res.status(404).json({ error: 'Member not found' });
+  const v = checkClubMember(req.body); if (v.error) return res.status(400).json({ error: v.error });
+  await run('UPDATE club_members SET name = ?, year = ?, position = ? WHERE id = ?', [v.name, v.year, v.position, req.params.id]);
+  res.json({ ok: true });
+}));
+app.delete('/api/clubs/:slug/members/:id', auth, clubEditor, wrap(async (req, res) => {
+  const r = await run('DELETE FROM club_members WHERE id = ? AND club_slug = ?', [req.params.id, req.club.slug]);
+  if (!r.changes) return res.status(404).json({ error: 'Member not found' });
+  res.json({ ok: true });
+}));
+
 /* Unknown /api addresses get a clean JSON error */
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 /* START */
-setupDatabase().then(seedStaff).then(seedMenu).then(seedEvents).then(() => {
+setupDatabase().then(seedStaff).then(seedMenu).then(seedEvents).then(seedClubs).then(() => {
   app.listen(PORT, () => console.log(`Server running at http://localhost:${PORT}`));
 }).catch(e => { console.error('Could not start:', e); process.exit(1); });

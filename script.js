@@ -15,6 +15,9 @@
    Academic doubts          #/doubts    #/doubts/ask            doubtsView()
    Events                   #/events    #/events/all            eventsView()
    Hostel complaints        #/hostel    #/hostel/file           hostelView()
+   Clubs                    #/clubs  #/clubs/non-technical      clubsView()
+   One club (+ its pages)   #/clubs/club/<name>/<news|gallery|members|sports>   clubPage()
+   Club head (staff)        opens straight on their own club     clubPage()
    Teacher page (staff)     shown after teacher login           teacherView()
    Mess committee (staff)   shown after mess staff login        messView()
 
@@ -57,6 +60,7 @@ const ICON = {
   doubts: svg('<circle cx="12" cy="12" r="9"/><path d="M9.3 9.4a2.7 2.7 0 1 1 3.9 2.4c-.8.4-1.2 1-1.2 1.9"/><path d="M12 17.2h.01"/>'),
   events: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
   hostel: svg('<path d="M3 20.5V9.5L12 4l9 5.5v11"/><path d="M9 20.5v-6h6v6M2.5 20.5h19"/>'),
+  clubs: svg('<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.4-3.3 2.7-5.2 5.5-5.2s5.1 1.9 5.5 5.2"/><circle cx="17" cy="9.5" r="2.4"/><path d="M16 14.4c2.6-.2 4.5 1.4 4.9 4.2"/>'),
   back: svg('<path d="M15 5l-7 7 7 7"/>')
 };
 const SITE = 'IIIT Naya Raipur Campus Board';
@@ -76,6 +80,8 @@ const MENU = {
 const SUBJECTS = ['Mathematics','Physics','Programming','Electronics','Other'];
 const CATS = ['Food quality','Hygiene','Quantity','Timing','Other'];
 const EVCATS = ['All','Tech','Cultural','Sports','Academic','Social'];
+const CLUB_POS = ['Head','Co-head','Core member','Member'];
+const YEARS = ['','1st year','2nd year','3rd year','4th year'];
 const HCATS = ['Water and plumbing','Electricity','Cleaning','Internet and Wi-Fi','Furniture and repairs','Security','Other'];
 /* Hostel complaints now come from the SERVER, so there is no sample data here any more. */
 function hostelSeed(){ return []; }
@@ -101,8 +107,10 @@ S.complaints = [];   /* mess complaints are always loaded fresh from the server 
 S.doubts = [];       /* so are doubts */
 S.feedbackInfo = {count:0, avg:null, recent:[]};   /* and mess feedback */
 S.events = [];       /* and events */
+S.clubs = [];        /* and clubs */
 if (S.user && !S.user.token) S.user = null;   /* old prototype sign-in has no server token: ask to sign in again */
-const ui = {postType:'lost', lostF:'all', lostQ:'', day:todayIdx, rating:0, dSub:'All', dUnsolved:false, open:null, evCat:'All', evTab:'upcoming', lostLoaded:false, lostErr:'', img:{lost:null, doubt:null}, loginMode:'student', staffRole:'teacher', editingMeal:null, hostelF:'all', hostelLoaded:false, hostelErr:'', complaintsLoaded:false, complaintsErr:'', doubtsLoaded:false, doubtsErr:'', feedbackLoaded:false, feedbackErr:'', eventsLoaded:false, eventsErr:'', evArg:''};
+const ui = {postType:'lost', lostF:'all', lostQ:'', day:todayIdx, rating:0, dSub:'All', dUnsolved:false, open:null, evCat:'All', evTab:'upcoming', lostLoaded:false, lostErr:'', img:{lost:null, doubt:null}, loginMode:'student', staffRole:'teacher', editingMeal:null, hostelF:'all', hostelLoaded:false, hostelErr:'', complaintsLoaded:false, complaintsErr:'', doubtsLoaded:false, doubtsErr:'', feedbackLoaded:false, feedbackErr:'', eventsLoaded:false, eventsErr:'', evArg:'', clubsLoaded:false, clubsErr:'', clubKind:'technical', club:{slug:'', data:null, loaded:false, err:'', section:''}, clubEdit:null};
+ui.img.club = null;
 
 /* ---------- BACKEND CONNECTION ----------
    api('/hostel') calls the server at /api/hostel and returns the answer (or throws an Error with a
@@ -132,14 +140,16 @@ const SEC = {
   mess:{title:'Mess', desc:'Check the menu, rate your meal and follow the status of your complaints.', tabs:[['menu','Food menu'],['feedback','Food feedback'],['complaints','Complaints']]},
   doubts:{title:'Academic doubts', desc:'Ask a question, or help someone with theirs.', tabs:[['list','All doubts'],['ask','Ask a doubt']]},
   events:{title:'Event announcements', desc:'Every event and notice on campus, soonest first.', tabs:[['upcoming','Upcoming'],['all','All notices']]},
+  clubs:{title:'Clubs', desc:'Announcements, photos and members of every club on campus.', tabs:[['technical','Technical clubs'],['non-technical','Non-technical clubs']]},
   hostel:{title:'Hostel complaints', desc:'Something broken or not working in the hostel? Report it and follow its status.', tabs:[['list','All complaints'],['file','File a complaint']]}
 };
-function homeHref(){ return S.user.role === 'mess' ? '#/mess' : S.user.role === 'teacher' ? '#/teacher' : S.user.role === 'warden' ? '#/hostel' : '#/home'; }
+function homeHref(){ return S.user.role === 'clubhead' ? '#/clubs/club/' + S.user.club : S.user.role === 'mess' ? '#/mess' : S.user.role === 'teacher' ? '#/teacher' : S.user.role === 'warden' ? '#/hostel' : '#/home'; }
 function whoLabel(){
   const n = S.user.name || S.user.id;
   if (S.user.role === 'teacher') return `${n} — ${S.user.subject} teacher`;
   if (S.user.role === 'mess') return `${n} — Mess committee`;
   if (S.user.role === 'warden') return `${n} — Hostel warden`;
+  if (S.user.role === 'clubhead') return `${n} — ${S.user.clubName || S.user.club} club head`;
   return `${n} (${S.user.id})`;
 }
 function shell(inner){
@@ -171,7 +181,7 @@ const pressed = b => b.parentElement.querySelectorAll('button').forEach(x => x.s
 function signinCard(){
   const mode = ui.loginMode, staff = mode === 'staff', reg = mode === 'register';
   const role = ui.staffRole;
-  const intro = staff ? 'For teachers, the mess committee and the hostel warden.' : reg ? 'Create your student account. You only do this once.' : 'Use your student ID and password.';
+  const intro = staff ? 'For teachers, the mess committee, the hostel warden and club heads.' : reg ? 'Create your student account. You only do this once.' : 'Use your student ID and password.';
   return `<h2>${reg ? 'Create account' : 'Sign in'}</h2><p class="soft" style="margin-bottom:18px">${intro}</p>
       <div data-form="login">
         <div class="seg" role="group" aria-label="Sign in as" style="margin-bottom:18px">
@@ -184,8 +194,9 @@ function signinCard(){
           <button type="button" data-act="staffRole" data-v="teacher" aria-pressed="${role === 'teacher'}">Teacher</button>
           <button type="button" data-act="staffRole" data-v="mess" aria-pressed="${role === 'mess'}">Mess committee</button>
           <button type="button" data-act="staffRole" data-v="warden" aria-pressed="${role === 'warden'}">Warden</button>
+          <button type="button" data-act="staffRole" data-v="clubhead" aria-pressed="${role === 'clubhead'}">Club head</button>
         </div>
-        <label class="f"><span>Username</span><input type="text" name="id" required autocomplete="username" placeholder="e.g. warden"></label>
+        <label class="f"><span>Username</span><input type="text" name="id" required autocomplete="username" placeholder="${role === 'clubhead' ? 'e.g. tsoc' : 'e.g. warden'}"></label>
         <label class="f"><span>Password</span><input type="password" name="pw" required autocomplete="current-password"></label>
         ` : reg ? `
         <label class="f"><span>Student ID</span><input type="text" name="id" required maxlength="20" autocomplete="username" placeholder="e.g. 25BEC001"></label>
@@ -231,27 +242,30 @@ function homeView(){
     mess: plural(S.complaints.filter(c => c.status < 2).length, 'complaint') + ' in progress',
     doubts: plural(S.doubts.filter(d => !d.solved).length, 'unsolved doubt'),
     events: plural(upcoming().length, 'upcoming event'),
-    hostel: plural(S.hostel.filter(c => c.status < 2).length, 'open complaint')
+    hostel: plural(S.hostel.filter(c => c.status < 2).length, 'open complaint'),
+    clubs: ui.clubsLoaded ? plural(S.clubs.filter(c => !c.parent).length, 'club') : 'Technical and non-technical'
   };
   const desc = {
     lost:'Post what you lost or found, and see what others have posted.',
     mess:'See the menu, rate your meal and track your complaints.',
     doubts:'Ask a question or help someone with theirs.',
     events:'Every event and notice on campus, in one list.',
-    hostel:'Report hostel problems like water, power, Wi-Fi or cleaning.'
+    hostel:'Report hostel problems like water, power, Wi-Fi or cleaning.',
+    clubs:'Announcements, photos and members of every technical and non-technical club.'
   };
   const links = {
     lost:[['#/lost','Browse posts'],['#/lost/post','Post an item']],
     mess:[['#/mess','Food menu'],['#/mess/feedback','Food feedback'],['#/mess/complaints','Complaints']],
     doubts:[['#/doubts','All doubts'],['#/doubts/ask','Ask a doubt']],
     events:[['#/events','Upcoming'],['#/events/all','All notices']],
-    hostel:[['#/hostel','All complaints'],['#/hostel/file','File a complaint']]
+    hostel:[['#/hostel','All complaints'],['#/hostel/file','File a complaint']],
+    clubs:[['#/clubs','Technical'],['#/clubs/non-technical','Non-technical']]
   };
   const tile = k => `<article class="tile" data-s="${k}"><div class="ico">${ICON[k]}</div>
     <h2><a href="#/${k}">${SEC[k].title}</a></h2><p>${desc[k]}</p><p class="stat" id="stat-${k}">${stats[k]}</p>
     <div class="pills">${links[k].map(([h,l]) => `<a class="pill" href="${h}">${l}</a>`).join('')}</div></article>`;
   return shell(`<div class="wrap greet">${logo('xl')}<div><h1>${SITE}</h1><p class="soft">What do you need today?</p></div></div>
-    <main class="wrap"><div class="tiles">${['lost','mess','doubts','events','hostel'].map(tile).join('')}</div>
+    <main class="wrap"><div class="tiles">${['lost','mess','doubts','events','hostel','clubs'].map(tile).join('')}</div>
     <section class="next"><h2>Coming up</h2><ul id="nextList">${nextHTML()}</ul></section></main>`);
 }
 
@@ -469,7 +483,7 @@ function teacherView(){
   const unsolved = teacherDoubts().filter(d => !d.solved).length;
   return shell(`<div class="sechead" data-s="doubts"><div class="wrap">
       <h1>${esc(S.user.subject)} doubts</h1><p>Doubts students have asked under ${esc(S.user.subject)}. Reply to them or mark them solved.</p>
-      <nav class="tabs" aria-label="Teacher pages"><a href="#/teacher" aria-current="page">Doubts</a><a href="#/events">Events</a></nav>
+      <nav class="tabs" aria-label="Teacher pages"><a href="#/teacher" aria-current="page">Doubts</a><a href="#/events">Events</a><a href="#/clubs">Clubs</a></nav>
     </div></div><main class="wrap body" data-s="doubts">
       <p class="soft" id="doubtCount" style="margin-bottom:16px">${plural(unsolved,'doubt')} awaiting a reply</p>
       <div class="stack" id="doubtList">${doubtListHTML()}</div></main>`);
@@ -554,6 +568,161 @@ function eventsView(tab, arg){
   return secPage('events', ui.evTab, `<div class="toolbar"><div class="seg scroll" role="group" aria-label="Filter by category">${seg}</div></div><div class="list" id="evList">${evList()}</div>`);
 }
 
+/* ---------- clubs ---------- */
+/* Everyone signed in can read the clubs. Only the head of a club sees the edit buttons and forms
+   (the server checks this again, so it cannot be faked from the browser). */
+const clubHasSports = slug => slug === 'atharv' || S.clubs.some(c => c.parent === slug);
+function clubCard(c){
+  const sub = c.parent || c.full === c.name ? '' : esc(c.full);
+  const bits = [plural(c.posts, 'announcement'), plural(c.members, 'member')];
+  if (c.last) bits.push('last notice ' + ago(c.last));
+  const sports = c.parent ? '' : (c.slug === 'atharv' ? `<span class="chip">${plural(S.clubs.filter(x => x.parent === 'atharv').length || 9, 'sport')}</span>` : '');
+  return `<article class="card clubcard"><h3><a href="#/clubs/club/${esc(c.slug)}">${esc(c.name)}</a></h3>
+    <p class="soft">${sub}</p>${sports ? `<div>${sports}</div>` : ''}<div class="facts">${bits.map(b => `<span>${b}</span>`).join('')}</div></article>`;
+}
+function clubsListHTML(kind){
+  if (ui.clubsErr) return `<div class="empty"><h3>Could not load clubs</h3><p>${esc(ui.clubsErr)}</p><button type="button" class="btn accent small" data-act="clubsReload">Try again</button></div>`;
+  if (!ui.clubsLoaded) return skel();
+  const l = S.clubs.filter(c => !c.parent && c.kind === kind);
+  return l.length ? l.map(clubCard).join('') : empty('No clubs here', 'No clubs are listed under this heading yet.');
+}
+async function refreshClubs(){
+  if (!S.user || !['student','teacher','clubhead'].includes(S.user.role)) return;
+  try { S.clubs = await api('/clubs'); ui.clubsErr = ''; ui.clubsLoaded = true; }
+  catch(e){ ui.clubsErr = e.message; }
+  const el = $('#clubList'); if (el) el.innerHTML = clubsListHTML(ui.clubKind);
+  const st = $('#stat-clubs'); if (st && ui.clubsLoaded) st.textContent = plural(S.clubs.filter(c => !c.parent).length, 'club');
+}
+/* PAGE: CLUBS  ->  #/clubs (technical) and #/clubs/non-technical; one club is #/clubs/club/<name>/<news|gallery|members|sports> */
+function clubsView(tab, arg, arg2){
+  if (tab === 'club') return clubPage(arg, arg2);
+  ui.clubKind = tab === 'non-technical' ? 'non-technical' : 'technical';
+  return secPage('clubs', ui.clubKind, `<div class="grid" id="clubList">${clubsListHTML(ui.clubKind)}</div>`);
+}
+function clubsRefresh(tab){ if (tab === 'club') refreshClub(); else refreshClubs(); }
+
+/* ---- one club ---- */
+function clubInfo(){
+  const d = ui.club.data;
+  if (d) return {name:d.club.name, full:d.club.full, kind:d.club.kind, parent:d.club.parent, canEdit:d.club.canEdit};
+  const c = S.clubs.find(x => x.slug === ui.club.slug);
+  if (!c) return {name:'Club', full:'', kind:'technical', parent:null, canEdit:false};
+  const p = c.parent ? S.clubs.find(x => x.slug === c.parent) : null;
+  return {name:c.name, full:c.full, kind:c.kind, parent:p ? {slug:p.slug, name:p.name} : (c.parent ? {slug:c.parent, name:'Atharv'} : null), canEdit:false};
+}
+function clubHeadHTML(){
+  const i = clubInfo(), sec = ui.club.section, slug = ui.club.slug;
+  const back = i.parent ? `<a class="back" href="#/clubs/club/${esc(i.parent.slug)}">${ICON.back}Back to ${esc(i.parent.name)}</a>`
+    : `<a class="back" href="#/clubs${i.kind === 'non-technical' ? '/non-technical' : ''}">${ICON.back}${i.kind === 'non-technical' ? 'Non-technical clubs' : 'Technical clubs'}</a>`;
+  const tabs = [...(clubHasSports(slug) ? [['sports','Sports']] : []), ['news','Announcements'], ['gallery','Gallery'], ['members','Members']];
+  return `${back}<h1>${esc(i.name)}</h1><p>${esc(i.full)}${i.canEdit ? '. You manage this club.' : ''}</p>
+    <nav class="tabs" aria-label="${esc(i.name)} pages">${tabs.map(([k,l]) => `<a href="#/clubs/club/${esc(slug)}/${k}"${k === sec ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
+}
+function clubPage(slug, section){
+  slug = slug || '';
+  if (ui.club.slug !== slug) ui.club = {slug, data:null, loaded:false, err:'', section:''};
+  ui.club.section = ['sports','news','gallery','members'].includes(section) && (section !== 'sports' || clubHasSports(slug)) ? section : (clubHasSports(slug) ? 'sports' : 'news');
+  ui.clubEdit = null; ui.img.club = null;
+  return shell(`<div class="sechead" data-s="clubs"><div class="wrap" id="clubHead">${clubHeadHTML()}</div></div>
+    <main class="wrap body" data-s="clubs" id="clubBody">${clubBodyHTML()}</main>`);
+}
+function clubRedraw(){
+  const h = $('#clubHead'), b = $('#clubBody');
+  if (h) h.innerHTML = clubHeadHTML();
+  if (b) b.innerHTML = clubBodyHTML();
+}
+/* Reload the club from the server and redraw. force = true after our own change (always redraw).
+   Otherwise the page is left alone when nothing changed, or while someone is typing in a form,
+   so a background reload can never wipe what they are writing. */
+async function refreshClub(force){
+  const slug = ui.club.slug; if (!S.user || !slug) return;
+  let skipBody = false;
+  try {
+    const r = await api('/clubs/' + encodeURIComponent(slug)); if (ui.club.slug !== slug) return;
+    const same = ui.club.loaded && !ui.club.err && JSON.stringify(r) === JSON.stringify(ui.club.data);
+    const a = document.activeElement, typing = !!(a && a.closest && a.closest('#clubBody') && a.matches('input:not([type=file]),textarea') && a.value);
+    if (!force && same) return;
+    skipBody = !force && typing;
+    ui.club.data = r; ui.club.err = ''; ui.club.loaded = true;
+  }
+  catch(e){ if (ui.club.slug !== slug) return; ui.club.err = e.message; }
+  if (!S.clubs.length) await refreshClubs();   /* the page header needs the club list for sports pages */
+  if (ui.club.slug !== slug) return;
+  if (skipBody){ const h = $('#clubHead'); if (h) h.innerHTML = clubHeadHTML(); } else clubRedraw();
+}
+function clubBodyHTML(){
+  if (ui.club.err) return `<div class="empty"><h3>Could not load this club</h3><p>${esc(ui.club.err)}</p><button type="button" class="btn accent small" data-act="clubReload">Try again</button> <a class="btn ghost small" href="#/clubs">All clubs</a></div>`;
+  if (!ui.club.loaded) return skel();
+  const sec = ui.club.section;
+  return sec === 'sports' ? clubSportsHTML() : sec === 'gallery' ? clubGalleryHTML() : sec === 'members' ? clubMembersHTML() : clubNewsHTML();
+}
+const editBtns = (kind, id) => `<button type="button" class="btn ghost small" data-act="clubEdit" data-v="${kind}:${id}">Edit</button> <button type="button" class="btn ghost small" data-act="club${kind[0].toUpperCase() + kind.slice(1)}Delete" data-v="${id}">Delete</button>`;
+
+/* Atharv: one card per sport; each sport has its own announcements, photos and members. */
+function clubSportsHTML(){
+  const d = ui.club.data;
+  return `<div class="grid">${d.sports.map(s => `<article class="card clubcard"><h3><a href="#/clubs/club/${esc(s.slug)}">${esc(s.name)}</a></h3>
+    <div class="facts"><span>${plural(s.posts, 'announcement')}</span><span>${plural(s.members, 'player')}</span></div></article>`).join('')}</div>`;
+}
+
+/* Announcements (plus the club's "about" box) */
+function clubAboutHTML(){
+  const d = ui.club.data, c = d.club, edit = c.canEdit;
+  if (edit && ui.clubEdit === 'about'){
+    return `<div class="card formcard" data-form="clubAbout"><h2>Edit about</h2>
+      ${c.parent ? '' : `<label class="f"><span>Head's name</span><input type="text" name="headName" required minlength="2" maxlength="60" value="${esc(c.head || '')}"></label>`}
+      <label class="f"><span>About this ${c.parent ? 'sport' : 'club'}</span><textarea name="about" maxlength="400" placeholder="What does the club do, when does it meet, how can someone join?">${esc(c.about)}</textarea></label>
+      <div style="display:flex;gap:8px"><button type="button" class="btn accent small" data-submit>Save changes</button><button type="button" class="btn ghost small" data-act="clubCancel">Cancel</button></div></div>`;
+  }
+  const text = c.about ? `<p class="pre">${esc(c.about)}</p>` : `<p class="soft">${edit ? 'Add a short description so new students know what this club does.' : 'The club head has not added a description yet.'}</p>`;
+  return `<div class="card"><h2>About</h2><div style="margin-top:10px">${text}</div>
+    ${c.head ? `<p class="facts" style="margin-top:10px"><span>Club head: ${esc(c.head)}</span></p>` : ''}${edit ? `<div style="margin-top:12px"><button type="button" class="btn ghost small" data-act="clubEdit" data-v="about">Edit about</button></div>` : ''}</div>`;
+}
+function clubPostForm(p){
+  return `<div class="card formcard" data-form="clubPost"${p ? ` data-id="${p.id}"` : ''}><h2>${p ? 'Edit announcement' : 'Post an announcement'}</h2>
+    <label class="f"><span>Title</span><input type="text" name="title" required maxlength="100" value="${p ? esc(p.title) : ''}" placeholder="e.g. Workshop on Saturday"></label>
+    <label class="f"><span>Details</span><textarea name="body" required maxlength="600" placeholder="What, when, where, who can join?">${p ? esc(p.body) : ''}</textarea></label>
+    <div style="display:flex;gap:8px"><button type="button" class="btn accent small" data-submit>${p ? 'Save changes' : 'Post announcement'}</button>${p ? '<button type="button" class="btn ghost small" data-act="clubCancel">Cancel</button>' : ''}</div></div>`;
+}
+function clubNewsHTML(){
+  const d = ui.club.data, edit = d.club.canEdit;
+  const list = d.posts.map(p => ui.clubEdit === 'post:' + p.id && edit ? clubPostForm(p)
+    : `<article class="card"><div class="facts"><span>${ago(p.ts)}</span></div><h3 style="margin:6px 0">${esc(p.title)}</h3><p class="pre">${esc(p.body)}</p>${edit ? `<div style="margin-top:12px">${editBtns('post', p.id)}</div>` : ''}</article>`).join('');
+  return `<div class="split"><div class="stack">${clubAboutHTML()}${edit ? clubPostForm(null) : ''}</div>
+    <div><h2>Announcements</h2><div class="stack" style="margin-top:14px">${list || empty('No announcements yet', edit ? 'Post the first one using the form.' : 'Nothing has been posted yet.')}</div></div></div>`;
+}
+
+/* Gallery */
+function clubGalleryHTML(){
+  const d = ui.club.data, edit = d.club.canEdit;
+  const form = edit ? `<div class="card formcard" data-form="clubPhoto" style="margin-bottom:20px"><h2>Add a photo</h2>
+    <div class="f"><label for="img-club"><span>Photo</span></label><input id="img-club" type="file" accept="image/*" data-img="club"><div id="preview-club"></div></div>
+    <label class="f"><span>Caption (optional)</span><input type="text" name="caption" maxlength="80" placeholder="e.g. Annual fest, 2026"></label>
+    <button type="button" class="btn accent small" data-submit>Add photo</button><p class="soft" style="font-size:14px;margin-top:10px">${d.gallery.length} of 20 photos used.</p></div>` : '';
+  const items = d.gallery.map(g => `<figure class="card fig"><button type="button" class="zoombtn" data-act="zoom" aria-label="View photo larger"><img src="${g.img}" alt="${esc(g.caption || 'Club photo')}"></button>
+    ${g.caption ? `<figcaption>${esc(g.caption)}</figcaption>` : ''}${edit ? `<button type="button" class="btn ghost small" data-act="clubPhotoDelete" data-v="${g.id}" style="margin-top:8px">Delete</button>` : ''}</figure>`).join('');
+  return `${form}<div class="grid">${items || empty('No photos yet', edit ? 'Add the first photo using the form above.' : 'No photos have been added yet.')}</div>`;
+}
+
+/* Members: the head first, then everyone grouped by year (4th year down to 1st) */
+function clubMemberForm(m){
+  return `<div class="card formcard" data-form="clubMember"${m ? ` data-id="${m.id}"` : ''}><h2>${m ? 'Edit member' : 'Add a member'}</h2>
+    <label class="f"><span>Name</span><input type="text" name="name" required minlength="2" maxlength="60" value="${m ? esc(m.name) : ''}" placeholder="Full name"></label>
+    <div class="two"><label class="f"><span>Year of study</span><select name="year">${[1,2,3,4].map(y => `<option value="${y}"${m && m.year === y ? ' selected' : ''}>${YEARS[y]}</option>`).join('')}</select></label>
+    <label class="f"><span>Position</span><select name="position">${CLUB_POS.map(p => `<option${(m ? m.position : 'Member') === p ? ' selected' : ''}>${p}</option>`).join('')}</select></label></div>
+    <div style="display:flex;gap:8px"><button type="button" class="btn accent small" data-submit>${m ? 'Save changes' : 'Add member'}</button>${m ? '<button type="button" class="btn ghost small" data-act="clubCancel">Cancel</button>' : ''}</div></div>`;
+}
+function clubMembersHTML(){
+  const d = ui.club.data, edit = d.club.canEdit, c = d.club;
+  const row = m => ui.clubEdit === 'member:' + m.id && edit ? `<li>${clubMemberForm(m)}</li>`
+    : `<li class="person"><b class="grow">${esc(m.name)}</b>${m.position !== 'Member' ? `<span class="chip">${esc(m.position)}</span>` : ''}${edit ? `<span>${editBtns('member', m.id)}</span>` : ''}</li>`;
+  const groups = [4,3,2,1].map(y => [y, d.members.filter(m => m.year === y)]).filter(([, l]) => l.length)
+    .map(([y, l]) => `<section class="yeargroup"><h3>${YEARS[y]} <span class="soft">(${l.length})</span></h3><ul class="people">${l.map(row).join('')}</ul></section>`).join('');
+  const head = c.head ? `<div class="card headcard"><span class="soft">Club head</span><h2>${esc(c.head)}</h2></div>` : '';
+  return `<div class="split"><div class="stack">${head}${edit ? clubMemberForm(null) : ''}</div>
+    <div><h2>Members</h2><div class="stack" style="margin-top:14px">${groups || empty('No members listed yet', edit ? 'Add the first member using the form.' : 'The member list has not been added yet.')}</div></div></div>`;
+}
+
 /* ---------- hostel complaints ---------- */
 function hostelCard(c){
   const warden = S.user.role === 'warden';
@@ -614,19 +783,26 @@ const app = $('#app');
    To add a NEW page, write a new xxxView() function and add it to the list of pages below. */
 function render(){
   if (!S.user){ app.innerHTML = loginView(); return; }
-  const [sec = 'home', tab = '', arg = ''] = location.hash.replace(/^#\/?/, '').split('/');
+  const [sec = 'home', tab = '', arg = '', arg2 = ''] = location.hash.replace(/^#\/?/, '').split('/');
+  if (S.user.role === 'clubhead'){   /* club heads only see the Clubs pages, starting on their own club */
+    if (sec !== 'clubs'){ location.hash = homeHref(); return; }
+    app.innerHTML = clubsView(tab, arg, arg2); clubsRefresh(tab); return;
+  }
   if (S.user.role === 'teacher'){
+    if (sec === 'clubs'){ app.innerHTML = clubsView(tab, arg, arg2); clubsRefresh(tab); return; }   /* teachers can read the clubs */
     if (sec === 'events'){ app.innerHTML = eventsView(tab, arg); refreshEvents(); return; }   /* teachers can reach the Events page too */
     app.innerHTML = teacherView(); refreshDoubts(); return;
   }
   if (S.user.role === 'mess'){ app.innerHTML = messView(tab); messRefresh(tab); return; }
   if (S.user.role === 'warden'){ app.innerHTML = hostelView('list'); refreshHostel(); return; }
-  const v = {home:homeView, lost:lostView, mess:messView, doubts:doubtsView, events:eventsView, hostel:hostelView}[sec] || homeView;
-  app.innerHTML = v(tab, arg);
+  const v = {home:homeView, lost:lostView, mess:messView, doubts:doubtsView, events:eventsView, hostel:hostelView, clubs:clubsView}[sec] || homeView;
+  app.innerHTML = v(tab, arg, arg2);
   if (v === homeView || v === hostelView) refreshHostel();   /* these pages show server data */
   if (v === homeView || v === eventsView) refreshEvents();
   if (v === homeView || v === lostView) refreshLost();
   if (v === homeView) refreshComplaints();
+  if (v === homeView) refreshClubs();
+  if (v === clubsView) clubsRefresh(tab);
   if (v === messView) messRefresh(tab);
   if (v === homeView || (v === doubtsView && tab !== 'ask')) refreshDoubts();
 }
@@ -639,7 +815,7 @@ render = function(){ renderPage(); finishPage(); };
 function bottomBar(){
   const cur = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home';
   const items = [['home','Home',svg('<path d="M3 11l9-7 9 7v9.5H3z"/><path d="M9.5 20.5v-6h5v6"/>')],
-    ['lost','Lost',ICON.lost],['mess','Mess',ICON.mess],['doubts','Doubts',ICON.doubts],['events','Events',ICON.events],['hostel','Hostel',ICON.hostel]];
+    ['lost','Lost',ICON.lost],['mess','Mess',ICON.mess],['doubts','Doubts',ICON.doubts],['events','Events',ICON.events],['hostel','Hostel',ICON.hostel],['clubs','Clubs',ICON.clubs]];
   return `<nav class="bottombar" aria-label="Sections">${items.map(([k,l,i]) => `<a href="#/${k}"${k === cur ? ' aria-current="page"' : ''}>${i}<span>${l}</span></a>`).join('')}</nav>`;
 }
 function finishPage(){
@@ -668,7 +844,7 @@ function refreshDoubtCount(){
 }
 /* BUTTON CLICKS: each button in the HTML has data-act="name", and the function with that name below runs. */
 const ACT = {
-  logout(){ S.user = null; S.hostel = []; S.complaints = []; S.doubts = []; S.lost = []; ui.lostLoaded = false; ui.lostErr = ''; ui.open = null; ui.doubtsLoaded = false; ui.doubtsErr = ''; S.feedbackInfo = {count:0, avg:null, recent:[]}; ui.feedbackLoaded = false; ui.feedbackErr = ''; S.events = []; ui.eventsLoaded = false; ui.eventsErr = ''; ui.hostelLoaded = false; ui.hostelErr = ''; ui.complaintsLoaded = false; ui.complaintsErr = ''; ui.loginMode = 'student'; ui.staffRole = 'teacher'; save(); location.hash = '#/login'; render(); },
+  logout(){ S.clubs = []; ui.clubsLoaded = false; ui.clubsErr = ''; ui.club = {slug:'', data:null, loaded:false, err:'', section:''}; ui.clubEdit = null; S.user = null; S.hostel = []; S.complaints = []; S.doubts = []; S.lost = []; ui.lostLoaded = false; ui.lostErr = ''; ui.open = null; ui.doubtsLoaded = false; ui.doubtsErr = ''; S.feedbackInfo = {count:0, avg:null, recent:[]}; ui.feedbackLoaded = false; ui.feedbackErr = ''; S.events = []; ui.eventsLoaded = false; ui.eventsErr = ''; ui.hostelLoaded = false; ui.hostelErr = ''; ui.complaintsLoaded = false; ui.complaintsErr = ''; ui.loginMode = 'student'; ui.staffRole = 'teacher'; save(); location.hash = '#/login'; render(); },
   loginMode(b,v){ ui.loginMode = v; ui.staffRole = 'teacher'; $('#signinCard').innerHTML = signinCard(); },
   staffRole(b,v){ ui.staffRole = v; $('#signinCard').innerHTML = signinCard(); },
   postType(b,v){ ui.postType = v; pressed(b); },
@@ -711,6 +887,15 @@ const ACT = {
   toggleDoubt(b,v){ ui.open = ui.open === v ? null : v; $('#doubtList').innerHTML = doubtListHTML(); const nb = $('[data-act=toggleDoubt][data-v="' + v + '"]'); if (nb) nb.focus(); },
   solve(b,v){ doubtPatch(v, {solved:true}, 'Marked as solved'); },
   doubtsReload(){ ui.doubtsErr = ''; ui.doubtsLoaded = false; $('#doubtList').innerHTML = doubtListHTML(); refreshDoubts(); },
+  clubsReload(){ ui.clubsErr = ''; ui.clubsLoaded = false; $('#clubList').innerHTML = clubsListHTML(ui.clubKind); refreshClubs(); },
+  clubReload(){ ui.club.err = ''; ui.club.loaded = false; clubRedraw(); refreshClub(); },
+  clubEdit(b,v){ ui.clubEdit = v; clubRedraw(); const f = $('#clubBody [data-form=clubAbout] input, #clubBody [data-form][data-id] input'); if (f) f.focus(); },
+  clubCancel(){ ui.clubEdit = null; clubRedraw(); },
+  clubPostDelete(b,v){ clubDelete('posts', v, 'Delete this announcement? This cannot be undone.', 'Announcement deleted'); },
+  clubMemberDelete(b,v){ clubDelete('members', v, 'Remove this member from the list?', 'Member removed'); },
+  clubPhotoDelete(b,v){ clubDelete('gallery', v, 'Delete this photo? This cannot be undone.', 'Photo deleted'); },
+  zoom(b){ const im = b.querySelector('img'); closeZoom(); app.insertAdjacentHTML('beforeend', `<div class="zoom" data-act="unzoom" role="dialog" aria-label="Photo"><img src="${im.src}" alt="${esc(im.alt)}"></div>`); },
+  unzoom(){ closeZoom(); },
   evEdit(b,v){ go('#/events/edit/' + v); },
   async evDelete(b,v){
     if (!window.confirm('Delete this event? This cannot be undone.')) return;
@@ -721,6 +906,14 @@ const ACT = {
   evCat(b,v){ ui.evCat = v; pressed(b); $('#evList').innerHTML = evList(); },
   remind(b,v){ S.remind[v] = !S.remind[v]; save(); b.setAttribute('aria-pressed', !!S.remind[v]); b.textContent = S.remind[v] ? 'Reminder on' : 'Remind me'; toast(S.remind[v] ? 'Reminder set' : 'Reminder removed'); }
 };
+function closeZoom(){ const z = $('.zoom'); if (z) z.remove(); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeZoom(); });
+/* Delete one item (announcement, member or photo) of the club being viewed, then reload the club. */
+async function clubDelete(kind, id, ask, msg){
+  if (!window.confirm(ask)) return;
+  try { await api('/clubs/' + encodeURIComponent(ui.club.slug) + '/' + kind + '/' + id, {method:'DELETE'}); ui.clubEdit = null; await refreshClub(true); toast(msg); }
+  catch(e){ toast(e.message); }
+}
 app.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const fn = ACT[b.dataset.act]; if (fn) fn(b, b.dataset.v, e);
@@ -762,7 +955,8 @@ const FORMS = {
       const staff = ui.loginMode === 'staff';
       if (ui.loginMode === 'register') await api('/register', {method:'POST', body:{id:d.id, name:d.name, year:+d.year, password:d.pw}});
       const r = await api('/login', {method:'POST', body:{id:d.id, password:d.pw, mode: staff ? 'staff' : 'student', role: staff ? ui.staffRole : 'student'}});
-      S.user = {id:r.user.loginId, name:r.user.name, role:r.user.role, subject:r.user.subject, year:r.user.year, token:r.token};
+      S.user = {id:r.user.loginId, name:r.user.name, role:r.user.role, subject:r.user.subject, year:r.user.year, club:r.user.club, clubName:r.user.clubName, token:r.token};
+      ui.clubsLoaded = false; ui.clubsErr = ''; ui.club = {slug:'', data:null, loaded:false, err:'', section:''};
       ui.hostelLoaded = false; ui.hostelErr = ''; ui.complaintsLoaded = false; ui.complaintsErr = ''; ui.doubtsLoaded = false; ui.doubtsErr = ''; ui.feedbackLoaded = false; ui.feedbackErr = ''; ui.eventsLoaded = false; ui.eventsErr = ''; save(); go(homeHref());
     } catch(e){ toast(e.message); }
     finally { btn.disabled = false; }
@@ -799,6 +993,22 @@ const FORMS = {
       ui.evCat = 'All'; ui.eventsLoaded = false; toast(id ? 'Event updated' : 'Event posted'); go('#/events');
     } catch(e){ toast(e.message); btn.disabled = false; }
   },
+  /* CLUB FORMS (club head only; the server checks): announcement, photo, member, about */
+  async clubPost(d, f){ await clubSave(f, 'posts', {title:d.title, body:d.body}, 'Announcement'); },
+  async clubMember(d, f){ await clubSave(f, 'members', {name:d.name, year:+d.year, position:d.position}, 'Member'); },
+  async clubPhoto(d, f){
+    if (!ui.img.club){ toast('Choose a photo first'); return; }
+    await clubSave(f, 'gallery', {caption:d.caption, img:ui.img.club}, 'Photo');
+  },
+  async clubAbout(d, f){
+    const btn = f.querySelector('[data-submit]'); btn.disabled = true;
+    try {
+      const body = {about:d.about}; if (d.headName !== undefined) body.headName = d.headName;
+      await api('/clubs/' + encodeURIComponent(ui.club.slug), {method:'PATCH', body});
+      if (body.headName && S.user.club === ui.club.slug){ S.user.name = body.headName.trim(); save(); }
+      toast('Saved'); render();
+    } catch(e){ toast(e.message); btn.disabled = false; }
+  },
   async hostel(d, f){
     const btn = f.querySelector('[data-submit]'); btn.disabled = true;
     try {
@@ -822,6 +1032,14 @@ const FORMS = {
     } catch(e){ toast(e.message); btn.disabled = false; }
   }
 };
+/* Create (no data-id) or update (data-id) one club item, then reload the club. */
+async function clubSave(f, kind, body, label){
+  const id = f.dataset.id, btn = f.querySelector('[data-submit]'); btn.disabled = true;
+  try {
+    await api('/clubs/' + encodeURIComponent(ui.club.slug) + '/' + kind + (id ? '/' + id : ''), {method: id ? 'PATCH' : 'POST', body});
+    ui.clubEdit = null; ui.img.club = null; await refreshClub(true); toast(label + (id ? ' updated' : ' added'));
+  } catch(e){ toast(e.message); btn.disabled = false; }
+}
 /* Forms are plain <div>s (some preview windows block <form> submits), so we validate and submit by hand. */
 function submitForm(f){
   const bad = [...f.querySelectorAll('[required]')].find(el => !String(el.value).trim());
@@ -846,6 +1064,6 @@ app.addEventListener('keydown', e => {
 });
 
 /* On start-up, ask the server who I am, so my year / name are always up to date. */
-if (S.user) api('/me').then(r => { const u = r.user; if (S.user && (S.user.year !== u.year || S.user.name !== u.name)){ S.user.year = u.year; S.user.name = u.name; save(); render(); } }).catch(() => {});
+if (S.user) api('/me').then(r => { const u = r.user; if (S.user && (S.user.year !== u.year || S.user.name !== u.name || S.user.clubName !== u.clubName)){ S.user.year = u.year; S.user.name = u.name; S.user.club = u.club; S.user.clubName = u.clubName; save(); render(); } }).catch(() => {});
 render();
 })();
