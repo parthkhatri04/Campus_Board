@@ -15,7 +15,7 @@
 const path = require('path');
 const express = require('express');
 const cors = require('cors');
-const sqlite3 = require('sqlite3').verbose();
+const Database = require('better-sqlite3');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 
@@ -32,13 +32,15 @@ app.use(express.json({ limit: '400kb' })); // lets the server read JSON sent by 
 
 /* ---------------------------------------------------------------------
    DATABASE
-   sqlite3 works with callbacks, so these 3 small helpers turn them into
-   easy "await" calls:  run() = insert/update,  get() = one row,  all() = many rows
+   better-sqlite3 is synchronous, so these 3 small helpers just wrap it to
+   keep the same "await run()/get()/all()" calls used everywhere below.
+   run() = insert/update (returns {lastID, changes}), get() = one row, all() = many rows
    --------------------------------------------------------------------- */
-const db = new sqlite3.Database(DB_FILE);
-const run = (sql, p = []) => new Promise((ok, no) => db.run(sql, p, function (e) { e ? no(e) : ok(this); }));
-const get = (sql, p = []) => new Promise((ok, no) => db.get(sql, p, (e, r) => e ? no(e) : ok(r)));
-const all = (sql, p = []) => new Promise((ok, no) => db.all(sql, p, (e, r) => e ? no(e) : ok(r)));
+const db = new Database(DB_FILE);
+db.pragma('journal_mode = WAL');
+const run = async (sql, p = []) => { const info = db.prepare(sql).run(...p); return { lastID: info.lastInsertRowid, changes: info.changes }; };
+const get = async (sql, p = []) => db.prepare(sql).get(...p);
+const all = async (sql, p = []) => db.prepare(sql).all(...p);
 
 /* TABLES: created automatically the first time the server starts */
 async function setupDatabase() {
