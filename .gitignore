@@ -1,4 +1,27 @@
+
+# Dependencies
 node_modules/
-campus.db
+
+# SQLite databases and journal files
 *.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Environment variables
 .env
+.env.*
+!.env.example
+
+# Private credentials and keys
+*.pem
+*.key
+service-account*.json
+credentials*.json
+
+# Logs
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
