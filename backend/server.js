@@ -649,15 +649,33 @@ app.post('/api/events', auth, eventEditor, wrap(async (req, res) => {
 
 /* PATCH /api/events/:id   body: same fields as POST */
 app.patch('/api/events/:id', auth, eventEditor, wrap(async (req, res) => {
-  if (!(await get('SELECT id FROM events WHERE id = ?', [req.params.id]))) return res.status(404).json({ error: 'Event not found' });
+  const ev = await get(
+    'SELECT id, created_by FROM events WHERE id = ?',
+    [req.params.id]
+  );
+
+  if (!ev) {
+    return res.status(404).json({ error: 'Event not found' });
+  }
+
+  if (!(req.user.role === 'teacher' || ev.created_by === req.user.id)) {
+    return res.status(403).json({
+      error: 'You can only edit events you created'
+    });
+  }
+
   const v = checkEvent(req.body);
   if (v.error) return res.status(400).json({ error: v.error });
+
   const e = v.e;
-  await run('UPDATE events SET category=?, title=?, date=?, time=?, venue=?, org=?, description=? WHERE id=?',
-    [e.cat, e.title, e.date, e.time, e.venue, e.org, e.desc, req.params.id]);
+
+  await run(
+    'UPDATE events SET category=?, title=?, date=?, time=?, venue=?, org=?, description=? WHERE id=?',
+    [e.cat, e.title, e.date, e.time, e.venue, e.org, e.desc, req.params.id]
+  );
+
   res.json({ ok: true });
 }));
-
 /* DELETE /api/events/:id   (a teacher, or the student who posted it) */
 app.delete('/api/events/:id', auth, wrap(async (req, res) => {
   const ev = await get('SELECT * FROM events WHERE id = ?', [req.params.id]);
