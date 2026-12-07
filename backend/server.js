@@ -27,7 +27,14 @@ if (PRODUCTION && !process.env.JWT_SECRET) { console.error('Set the JWT_SECRET e
 const DB_FILE = process.env.DB_PATH || path.join(__dirname, 'campus.db');   /* on a host with a persistent disk, point DB_PATH at it */
 
 const app = express();
-app.use(cors());
+app.use(cors({
+  origin: (origin, callback) => {
+    const allowed = !origin ||
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+
+    callback(null, allowed);
+  }
+}));
 app.use(express.json({ limit: '400kb' })); // lets the server read JSON sent by the website
 
 /* ---------------------------------------------------------------------
